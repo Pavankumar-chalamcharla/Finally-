@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ScriptPad — Send to Telegram</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      background: #0e0e10;
+      color: #e8e4d9;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 0 0 40px;
+    }
+
+    /* ── SETUP BANNER ── */
+    #setup-banner {
+      display: none;
+      position: fixed; inset: 0;
+      background: #080810cc;
+      backdrop-filter: blur(6px);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #setup-banner.show { display: flex; }
+    #setup-box {
+      background: #16161a;
+      border: 1px solid #2a2a35;
+      border-radius: 16px;
+      padding: 32px;
+      max-width: 480px;
+      width: 100%;
+    }
+
+    /* ── HEADER ── */
+    header {
+      width: 100%;
+      max-width: 680px;
+      padding: 24px 20px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-icon {
+      background: #229ED9;
+      border-radius: 10px;
+      width: 38px; height: 38px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+    }
+    .logo-text { font-size: 20px; font-weight: 700; color: #fff; letter-spacing: -0.3px; }
+    .live-dot {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; color: #4caf82;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #4caf82;
+      box-shadow: 0 0 8px #4caf82;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ── CHAT AREA ── */
+    #chat {
+      width: 100%;
+      max-width: 680px;
+      flex: 1;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      max-height: calc(100vh - 260px);
+      min-height: 200px;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      max-width: 80%;
+      animation: slidein 0.2s ease;
+    }
+    @keyframes slidein { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+    .msg.visitor { align-self: flex-start; }
+    .msg.owner   { align-self: flex-end; }
+
+    .msg-bubble {
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.visitor .msg-bubble {
+      background: #1e1e24;
+      border: 1px solid #2a2a35;
+      color: #ddd;
+      border-bottom-left-radius: 4px;
+    }
+    .msg.owner .msg-bubble {
+      background: #1a3a4a;
+      border: 1px solid #1e5570;
+      color: #a8d8f0;
+      border-bottom-right-radius: 4px;
+    }
+    .msg-meta {
+      font-size: 11px;
+      color: #444;
+      margin-top: 4px;
+      padding: 0 4px;
+    }
+    .msg.owner .msg-meta { text-align: right; }
+
+    .copy-btn {
+      background: none;
+      border: 1px solid #333;
+      border-radius: 5px;
+      color: #666;
+      font-size: 10px;
+      padding: 2px 8px;
+      margin-top: 4px;
+      cursor: pointer;
+      align-self: flex-start;
+      transition: all 0.15s;
+    }
+    .copy-btn:hover { border-color: #555; color: #aaa; }
+    .msg.owner .copy-btn { align-self: flex-end; }
+
+    /* Empty state */
+    #empty {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: #333;
+      padding: 40px 0;
+    }
+    #empty span:first-child { font-size: 40px; }
+    #empty p { font-size: 13px; color: #3a3a44; text-align: center; }
+
+    /* ── INPUT AREA ── */
+    #input-area {
+      width: 100%;
+      max-width: 680px;
+      padding: 0 20px;
+      margin-top: 10px;
+    }
+    #input-box {
+      background: #16161a;
+      border: 1px solid #2a2a35;
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    textarea {
+      background: transparent;
+      border: none;
+      color: #e8e4d9;
+      font-size: 14px;
+      font-family: inherit;
+      resize: none;
+      line-height: 1.6;
+      min-height: 80px;
+      max-height: 200px;
+      outline: none;
+    }
+    textarea::placeholder { color: #3a3a44; }
+    .input-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .char-count { font-size: 11px; color: #3a3a44; }
+    #send-btn {
+      background: #229ED9;
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 9px 22px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.2s;
+    }
+    #send-btn:hover { background: #1a8fc4; }
+    #send-btn:disabled { background: #1e3a4a; color: #446; cursor: not-allowed; }
+
+    /* ── TOAST ── */
+    #toast {
+      position: fixed;
+      bottom: 28px; left: 50%;
+      transform: translateX(-50%);
+      background: #229ED9;
+      color: #fff;
+      padding: 10px 22px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 4px 24px #000a;
+      display: none;
+      z-index: 9999;
+      animation: toastIn 0.2s ease;
+    }
+    @keyframes toastIn { from{opacity:0;bottom:16px} to{opacity:1;bottom:28px} }
+
+    /* Setup styles */
+    .setup-title { font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 6px; }
+    .setup-sub   { font-size: 13px; color: #666; margin-bottom: 20px; line-height: 1.6; }
+    .setup-label { font-size: 12px; color: #888; margin-bottom: 6px; letter-spacing: 0.05em; }
+    .setup-input {
+      width: 100%; background: #0e0e10;
+      border: 1px solid #2a2a35; border-radius: 8px;
+      padding: 10px 14px; color: #ddd; font-size: 13px;
+      font-family: monospace; margin-bottom: 14px; outline: none;
+    }
+    .setup-input:focus { border-color: #229ED9; }
+    .setup-save {
+      width: 100%; background: #229ED9; color: #fff;
+      border: none; border-radius: 8px; padding: 11px;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+      margin-top: 4px;
+    }
+    .setup-help {
+      font-size: 12px; color: #555; margin-top: 16px;
+      line-height: 1.7; border-top: 1px solid #1e1e24; padding-top: 14px;
+    }
+    .setup-help a { color: #229ED9; }
+    code { background: #0a0a0c; padding: 1px 6px; border-radius: 4px; font-size: 12px; color: #a8d8f0; }
+  </style>
+</head>
+<body>
+
+<!-- ── SETUP BANNER ── -->
+<div id="setup-banner">
+  <div id="setup-box">
+    <div class="setup-title">⚙️ Quick Setup</div>
+    <div class="setup-sub">Paste your Telegram Bot Token and Chat ID to connect this page to your Telegram.</div>
+
+    <div class="setup-label">BOT TOKEN</div>
+    <input id="s-token" class="setup-input" placeholder="1234567890:ABCdefGHI..." />
+
+    <div class="setup-label">YOUR CHAT ID</div>
+    <input id="s-chatid" class="setup-input" placeholder="123456789" />
+
+    <button class="setup-save" onclick="saveConfig()">Save & Start</button>
+
+    <div class="setup-help">
+      <b style="color:#aaa">How to get these:</b><br/>
+      1. Open Telegram → search <a href="https://t.me/BotFather" target="_blank">@BotFather</a><br/>
+      2. Send <code>/newbot</code> → follow steps → copy the <b>Token</b><br/>
+      3. Send any message to your new bot<br/>
+      4. Open this URL in browser (replace TOKEN):<br/>
+      <code>https://api.telegram.org/botTOKEN/getUpdates</code><br/>
+      5. Find <code>"id"</code> inside <code>"chat"</code> — that's your Chat ID
+    </div>
+  </div>
+</div>
+
+<!-- ── MAIN UI ── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">✈️</div>
+    <span class="logo-text">ScriptPad</span>
+  </div>
+  <div class="live-dot">
+    <span class="dot"></span>
+    <span id="live-label">Connecting…</span>
+  </div>
+</header>
+
+<div id="chat">
+  <div id="empty">
+    <span>💬</span>
+    <p>Messages you send will appear here.<br/>Replies from Telegram will show up too.</p>
+  </div>
+</div>
+
+<div id="input-area">
+  <div id="input-box">
+    <textarea id="msg-input" placeholder="Paste your script, code, or any text here…" oninput="updateCount()"></textarea>
+    <div class="input-footer">
+      <span class="char-count" id="char-count">0 chars</span>
+      <button id="send-btn" onclick="sendMessage()">
+        <span>Send</span> <span>✈️</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  // ── CONFIG ────────────────────────────────────────────────────
+  let BOT_TOKEN = "8627213224:AAHZKxXGHrC0J4JiaIMgH4YNFtAU-i3Q7KQ";
+  let CHAT_ID   = "8393063232";
+
+  let messages    = JSON.parse(localStorage.getItem("sp_messages") || "[]");
+  let lastUpdateId = parseInt(localStorage.getItem("sp_last_update") || "0");
+  let pollTimer   = null;
+
+  // ── INIT ─────────────────────────────────────────────────────
+  window.onload = function() {
+    start();
+  };
+
+  function saveConfig() {
+    const t = document.getElementById("s-token").value.trim();
+    const c = document.getElementById("s-chatid").value.trim();
+    if (!t || !c) return showToast("Fill in both fields!");
+    BOT_TOKEN = t; CHAT_ID = c;
+    localStorage.setItem("tg_token",  t);
+    localStorage.setItem("tg_chatid", c);
+    document.getElementById("setup-banner").classList.remove("show");
+    start();
+  }
+
+  function start() {
+    renderMessages();
+    pollReplies();
+    pollTimer = setInterval(pollReplies, 4000);
+  }
+
+  // ── SEND ─────────────────────────────────────────────────────
+  async function sendMessage() {
+    const input = document.getElementById("msg-input");
+    const text  = input.value.trim();
+    if (!text) return;
+
+    const btn = document.getElementById("send-btn");
+    btn.disabled = true;
+    btn.innerHTML = "<span>Sending…</span>";
+
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: CHAT_ID,
+          text: "📨 New message from ScriptPad:\n\n" + text,
+          parse_mode: "HTML"
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.description);
+
+      const msg = { id: Date.now(), type: "visitor", text, time: Date.now() };
+      messages.push(msg);
+      saveMessages();
+      renderMessages();
+      input.value = "";
+      updateCount();
+      showToast("✅ Sent to Telegram!");
+    } catch(e) {
+      showToast("❌ Failed: " + e.message);
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = "<span>Send</span> <span>✈️</span>";
+  }
+
+  // ── POLL REPLIES ─────────────────────────────────────────────
+  async function pollReplies() {
+    try {
+      const url = `https://api.telegram.org/bot${BOT_TOKEN}/getUpdates?offset=${lastUpdateId + 1}&timeout=2`;
+      const res  = await fetch(url);
+      const data = await res.json();
+
+      if (!data.ok) return;
+
+      document.getElementById("live-label").textContent = "Live";
+
+      let changed = false;
+      for (const update of data.result) {
+        lastUpdateId = update.update_id;
+        const m = update.message;
+        // Only show messages FROM the owner (not the forwarded ones we sent)
+        if (m && String(m.chat.id) === String(CHAT_ID)) {
+          // Skip messages that start with "📨 New message" (those are what we sent)
+          const txt = m.text || "";
+          if (!txt.startsWith("📨 New message from ScriptPad:")) {
+            const exists = messages.find(x => x.tg_id === update.update_id);
+            if (!exists) {
+              messages.push({ id: Date.now(), tg_id: update.update_id, type: "owner", text: txt, time: m.date * 1000 });
+              changed = true;
+            }
+          }
+        }
+      }
+
+      localStorage.setItem("sp_last_update", lastUpdateId);
+      if (changed) { saveMessages(); renderMessages(); }
+
+    } catch(e) {
+      document.getElementById("live-label").textContent = "Offline";
+    }
+  }
+
+  // ── RENDER ───────────────────────────────────────────────────
+  function renderMessages() {
+    const chat  = document.getElementById("chat");
+    const empty = document.getElementById("empty");
+
+    if (messages.length === 0) {
+      empty.style.display = "flex";
+      return;
+    }
+    empty.style.display = "none";
+
+    // Remove old message nodes (keep empty div)
+    [...chat.querySelectorAll(".msg")].forEach(n => n.remove());
+
+    for (const m of messages) {
+      const div = document.createElement("div");
+      div.className = `msg ${m.type}`;
+
+      const bubble = document.createElement("div");
+      bubble.className = "msg-bubble";
+      bubble.textContent = m.text;
+
+      const meta = document.createElement("div");
+      meta.className = "msg-meta";
+      meta.textContent = (m.type === "owner" ? "You (Telegram)" : "Visitor") + " · " + formatTime(m.time);
+
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "copy-btn";
+      copyBtn.textContent = "Copy";
+      copyBtn.onclick = () => {
+        navigator.clipboard.writeText(m.text);
+        copyBtn.textContent = "✓ Copied";
+        setTimeout(() => copyBtn.textContent = "Copy", 1500);
+      };
+
+      div.appendChild(bubble);
+      div.appendChild(meta);
+      div.appendChild(copyBtn);
+      chat.appendChild(div);
+    }
+
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  // ── HELPERS ──────────────────────────────────────────────────
+  function saveMessages() {
+    localStorage.setItem("sp_messages", JSON.stringify(messages.slice(-100)));
+  }
+
+  function formatTime(ts) {
+    const d = new Date(ts);
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function updateCount() {
+    const n = document.getElementById("msg-input").value.length;
+    document.getElementById("char-count").textContent = n + " chars";
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    setTimeout(() => t.style.display = "none", 2500);
+  }
+
+  // Send on Ctrl+Enter
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") sendMessage();
+  });
+</script>
+</body>
+</html>
