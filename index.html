@@ -355,8 +355,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: CHAT_ID,
-          text: "📨 New message from ScriptPad:\n\n" + text,
-          parse_mode: "HTML"
+          text: "📨 New message from ScriptPad:\n\n" + text
         })
       });
       const data = await res.json();
